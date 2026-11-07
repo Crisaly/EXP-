@@ -306,13 +306,24 @@ $('bc').oninput = () => {
   if (p && armed !== v) bt = setTimeout(() => { armed = v; goDate(); }, 250);
 };
 $('bc').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('dt').focus(); if ($('dt').showPicker) try { $('dt').showPicker(); } catch (x) {} } };
+$('dt').onchange = () => { // live warning as soon as the date is picked
+  const p = find($('bc').value.trim()), d = $('dt').value;
+  if (!p || !d) return;
+  const n = days(d), lim = limitFor(p.loc);
+  if (n < lim) msg('m-log', '⛔ ALREADY EXPIRED (' + n + ' days left, rule is ' + lim + ' days)', 1);
+  else msg('m-log', '', 0);
+};
 $('save').onclick = () => {
   const v = $('bc').value.trim(), d = $('dt').value;
   if (!v || !d) return msg('m-log', 'Barcode and date required.', 1);
   const p = find(v);
   if (!p) return msg('m-log', 'Item code not found in Products. Add it in the Products tab first.', 1);
+  const n = days(d), lim = limitFor(p.loc);
+  if (n < lim) { // date is already past the rule -> treat as expired, do not save
+    return msg('m-log', '⛔ ALREADY EXPIRED: ' + p.code + ' – ' + (p.desc || '') + ' (' + fmt(d) + ', ' + n + ' days left, rule is ' + lim + ' days). Not saved.', 1);
+  }
   S.log.push({id: uid(), code: p.code, date: d}); sortLog(); save();
-  msg('m-log', 'Saved: ' + p.code + ' – ' + (p.desc || '') + ' (' + fmt(d) + ')');
+  msg('m-log', 'Saved: ' + p.code + ' – ' + (p.desc || '') + ' (' + fmt(d) + ')' + (n === lim ? ' ⚠️ Expiring Soon' : ''));
   $('bc').value = ''; $('dt').value = ''; armed = null; $('bc-info').textContent = ''; focusBc();
 };
 
