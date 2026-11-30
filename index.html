@@ -91,7 +91,7 @@ details summary{cursor:pointer;padding:6px 0}
 <section id="db" hidden>
 <h1>Products</h1>
 <label>Item code</label><input id="p-code">
-<label>Barcode</label><input id="p-bar">
+<label>Barcode</label><div class="row"><input id="p-bar" inputmode="numeric" autocomplete="off"><button class="b1" id="pcam" title="Scan with camera">📷</button></div>
 <label>Description</label><input id="p-desc">
 <label>Location (optional)</label><input id="p-loc">
 <label>Image URL (optional)</label><input id="p-img">
@@ -581,6 +581,7 @@ async function scan(done) {
   } catch (x) { stopCam(); alert('Camera unavailable: ' + x.message); }
 }
 $('camx').onclick = stopCam;
+$('pcam').onclick = () => scan(v => { $('p-bar').value = cb(v); $('p-desc').focus(); });
 $('cam1').onclick = () => scan(v => { $('bc').value = v; $('dt').focus(); if ($('dt').showPicker) try { $('dt').showPicker(); } catch (x) {} });
 
 $('logo').src = document.querySelector('link[rel=icon]').href;
