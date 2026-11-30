@@ -95,7 +95,10 @@ details summary{cursor:pointer;padding:6px 0}
 <label>Barcode</label><div class="row"><input id="p-bar" inputmode="numeric" autocomplete="off"><button class="b1" id="pcam" title="Scan with camera">📷</button></div>
 <label>Description</label><input id="p-desc">
 <label>Location (optional)</label><input id="p-loc">
-<label>Image URL (optional)</label><input id="p-img">
+<label>Image URL (optional)</label>
+<div class="row"><input id="p-img" placeholder="Paste a link, or take a photo →" autocomplete="off"><button class="b1" id="pimgcam" title="Take a photo">📷</button></div>
+<input type="file" id="pimgfile" accept="image/*" capture="environment" hidden>
+<div id="p-imgbox" style="display:none;align-items:center;gap:12px;margin-top:10px"><img id="p-imgprev" alt="" style="width:56px;height:56px;object-fit:contain;border-radius:16px;border:1px solid #e2e8f0;background:#fff"><small id="p-imginfo"></small><button class="b2" id="pimgclr" style="margin-left:auto;background:#fee2e2;color:#dc2626">Remove</button></div>
 <button class="go" id="padd">Save product</button>
 <button class="b2" id="pcancel" style="display:none;margin-top:10px">Cancel edit</button>
 <div class="msg" id="m-db"></div>
@@ -141,6 +144,12 @@ details summary{cursor:pointer;padding:6px 0}
 <h2>Scheduled list</h2>
 <div id="sl"></div>
 <div class="msg" id="m-sch"></div>
+<details id="imgbox" style="margin-top:24px"><summary><h2 style="display:inline;margin:0">Photo links (free)</h2></summary>
+<small>Photos taken with the 📷 button are uploaded to the free imgbb.com service and the product gets a real link. Set up once per device:<br>1. Make a free account at <b>imgbb.com</b>.<br>2. Open <b>api.imgbb.com</b> and press <b>Get API key</b>.<br>3. Paste the key below.</small>
+<div class="row" style="margin-top:8px"><input id="ib-key" placeholder="imgbb API key" autocomplete="off" autocapitalize="off"><button class="b1" id="ib-save">Save</button></div>
+<div class="tools" style="margin-top:8px"><small id="ib-state"></small><button class="b2" id="ib-off">Remove key</button></div>
+<div class="msg" id="m-ib"></div>
+</details>
 <details id="syncbox" style="margin-top:24px"><summary><h2 style="display:inline;margin:0">Sync across devices</h2></summary>
 <small>Free Firebase Realtime Database keeps every phone and computer on the same data. Paste the database URL and a secret key, press Connect, then use "Copy setup link" on your other devices.</small>
 <input id="sy-url" placeholder="https://your-project-default-rtdb.firebaseio.com" style="margin-top:8px">
@@ -501,10 +510,53 @@ $('padd').onclick = () => {
     if (old && old.code !== p.code && !S.products.some(x => x.code === old.code)) S.log.forEach(r => { if (r.code === old.code) r.code = p.code; }); }
   addProducts([p]); save(); plist(); stopEdit();
   msg('m-db', 'Saved ' + p.code + ' to Products.');
-  ['code','bar','desc','loc','img'].forEach(k => $('p-' + k).value = '');
+  ['code','bar','desc','loc','img'].forEach(k => $('p-' + k).value = ''); imgPrev();
 };
+// ---- product photo: camera -> small JPEG stored as a data: link in the Image URL field ----
+function imgPrev() {
+  const v = $('p-img').value.trim(), box = $('p-imgbox');
+  if (!v) { box.style.display = 'none'; $('p-imgprev').removeAttribute('src'); return; }
+  $('p-imgprev').src = v; box.style.display = 'flex';
+  $('p-imginfo').textContent = v.startsWith('data:') ? 'Photo saved in app (' + Math.round(v.length / 1024) + ' KB)' : 'Linked image';
+}
+$('p-img').oninput = imgPrev;
+$('p-imgprev').onerror = () => { $('p-imginfo').textContent = 'Image could not be loaded'; };
+$('pimgclr').onclick = () => { $('p-img').value = ''; imgPrev(); };
+$('pimgcam').onclick = () => $('pimgfile').click();
+const IBK = 'expiryTracker.imgbb'; // free imgbb.com API key, kept on this device only
+const ibKey = () => { try { return localStorage.getItem(IBK) || ''; } catch (e) { return ''; } };
+function jpegOf(im, max, q) {
+  const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', q);
+}
+$('pimgfile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const url = URL.createObjectURL(f), im = new Image();
+    await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('Could not read that image.')); im.src = url; });
+    URL.revokeObjectURL(url);
+    let max = 240, q = .72, small = ''; // small embedded copy: used when there is no key or the upload fails
+    for (let i = 0; i < 6; i++) { small = jpegOf(im, max, q); if (small.length < 40000) break; max = Math.round(max * .8); q = Math.max(.5, q - .06); }
+    const key = ibKey();
+    if (!key) { $('p-img').value = small; imgPrev(); return msg('m-db', 'Photo added as a small embedded image. For a real web link, add a free imgbb key in Tools → Photo links.'); }
+    msg('m-db', 'Uploading photo…');
+    try {
+      const fd = new FormData(); fd.append('image', jpegOf(im, 900, .8).split(',')[1]);
+      const r = await fetch('https://api.imgbb.com/1/upload?key=' + encodeURIComponent(key), {method: 'POST', body: fd});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.data || !j.data.url) throw new Error((j.error && j.error.message) || 'upload refused (' + r.status + ')');
+      $('p-img').value = j.data.url; imgPrev(); msg('m-db', 'Photo uploaded. Press Save product to keep the link.');
+    } catch (x) { $('p-img').value = small; imgPrev(); msg('m-db', 'Could not upload (' + x.message + '). Added as a small embedded photo instead.', 1); }
+  } catch (x) { msg('m-db', x.message || 'Could not add the photo.', 1); }
+};
+$('ib-save').onclick = () => { const k = $('ib-key').value.trim(); if (!/^[A-Za-z0-9]{16,}$/.test(k)) return msg('m-ib', 'That does not look like an imgbb API key (letters and numbers only).', 1); try { localStorage.setItem(IBK, k); } catch (e) {} $('ib-key').value = ''; ibUi(); msg('m-ib', 'Saved. Photos taken on this device now get a real link.'); };
+$('ib-off').onclick = () => { try { localStorage.removeItem(IBK); } catch (e) {} ibUi(); msg('m-ib', 'Key removed from this device.'); };
+function ibUi() { $('ib-state').textContent = ibKey() ? '✅ Key saved on this device' : 'No key yet (photos are stored inside the app)'; }
+ibUi();
 let editing = null;
-function stopEdit() { editing = null; $('padd').textContent = 'Save product'; $('pcancel').style.display = 'none'; ['code','bar','desc','loc','img'].forEach(k => $('p-' + k).value = ''); }
+function stopEdit() { editing = null; $('padd').textContent = 'Save product'; $('pcancel').style.display = 'none'; ['code','bar','desc','loc','img'].forEach(k => $('p-' + k).value = ''); imgPrev(); }
 $('pcancel').onclick = () => { stopEdit(); msg('m-db', 'Edit cancelled.'); };
 
 // ---- find & replace ----
@@ -584,7 +636,7 @@ $('ptb').onclick = e => {
   if (e.target.id === 'pall') { showAll = !showAll; plist(); return; }
   const ed = e.target.dataset.ed;
   if (ed) { const p = S.products.find(x => pk(x) === ed); if (!p) return; editing = ed;
-    $('p-code').value = p.code; $('p-bar').value = p.barcode || ''; $('p-desc').value = p.desc || ''; $('p-loc').value = p.loc || ''; $('p-img').value = p.img || '';
+    $('p-code').value = p.code; $('p-bar').value = p.barcode || ''; $('p-desc').value = p.desc || ''; $('p-loc').value = p.loc || ''; $('p-img').value = p.img || ''; imgPrev();
     $('padd').textContent = 'Update product'; $('pcancel').style.display = 'block'; msg('m-db', 'Editing ' + ed + '. Change the fields and press Update product.'); scrollTo({top: 0, behavior: 'smooth'}); return; }
   const c = e.target.dataset.del; const q = c && S.products.find(p => pk(p) === c);
   if (q && confirm('Delete product ' + q.code + ' – ' + q.desc + '?')) { S.products = S.products.filter(p => pk(p) !== c); save(); plist(); } };
