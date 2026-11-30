@@ -24,6 +24,7 @@ h2{font-size:15px;font-weight:800;margin:26px 0 8px}
 label{display:block;font-size:11px;font-weight:800;color:var(--m);text-transform:uppercase;letter-spacing:.06em;margin:16px 0 7px}
 input:not([type=checkbox]),textarea{display:block;width:100%;min-width:0;height:54px;padding:0 16px;border:2px solid transparent;border-radius:16px;background:#f1f5f9;font-family:inherit;font-size:16px;color:var(--t);-webkit-appearance:none;appearance:none}
 textarea{height:80px;padding:10px 16px}
+input[hidden]{display:none!important}
 select{display:block;width:100%;height:54px;padding:0 16px;border:2px solid transparent;border-radius:16px;background:#f1f5f9;font-family:inherit;font-size:16px;color:var(--t)}
 select:focus{outline:0;border-color:var(--p);background:#fff}
 .fr-chk{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-weight:600;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px;color:var(--t)}
@@ -96,8 +97,9 @@ details summary{cursor:pointer;padding:6px 0}
 <label>Description</label><input id="p-desc">
 <label>Location (optional)</label><input id="p-loc">
 <label>Image URL (optional)</label>
-<div class="row"><input id="p-img" placeholder="Paste a link, or take a photo →" autocomplete="off"><button class="b1" id="pimgcam" title="Take a photo">📷</button></div>
-<input type="file" id="pimgfile" accept="image/*" capture="environment" hidden>
+<div class="row"><input id="p-img" placeholder="Paste a link, or take a photo →" autocomplete="off"><button class="b1" id="pimgcam" title="Take a photo">📷</button><button class="b1" id="pimggal" title="Choose from phone files / photos">🖼️</button></div>
+<input type="file" id="pimgshot" accept="image/*" capture="environment" hidden>
+<input type="file" id="pimgfile" accept="image/*" hidden>
 <div id="p-imgbox" style="display:none;align-items:center;gap:12px;margin-top:10px"><img id="p-imgprev" alt="" style="width:56px;height:56px;object-fit:contain;border-radius:16px;border:1px solid #e2e8f0;background:#fff"><small id="p-imginfo"></small><button class="b2" id="pimgclr" style="margin-left:auto;background:#fee2e2;color:#dc2626">Remove</button></div>
 <button class="go" id="padd">Save product</button>
 <button class="b2" id="pcancel" style="display:none;margin-top:10px">Cancel edit</button>
@@ -525,7 +527,8 @@ function imgPrev() {
 $('p-img').oninput = imgPrev;
 $('p-imgprev').onerror = () => { $('p-imginfo').textContent = 'Image could not be loaded'; };
 $('pimgclr').onclick = () => { $('p-img').value = ''; imgPrev(); };
-$('pimgcam').onclick = () => $('pimgfile').click();
+$('pimgcam').onclick = () => $('pimgshot').click(); // opens the camera
+$('pimggal').onclick = () => $('pimgfile').click(); // opens photos / files
 const IBK = 'expiryTracker.imgbb'; // free imgbb.com API key, kept on this device only
 const ibKey = () => { try { return localStorage.getItem(IBK) || ''; } catch (e) { return ''; } };
 function jpegOf(im, max, q) {
@@ -554,6 +557,7 @@ $('pimgfile').onchange = async e => {
     } catch (x) { $('p-img').value = small; imgPrev(); msg('m-db', 'Could not upload (' + x.message + '). Added as a small embedded photo instead.', 1); }
   } catch (x) { msg('m-db', x.message || 'Could not add the photo.', 1); }
 };
+$('pimgshot').onchange = $('pimgfile').onchange;
 $('ib-save').onclick = () => { const k = $('ib-key').value.trim(); if (!/^[A-Za-z0-9]{16,}$/.test(k)) return msg('m-ib', 'That does not look like an imgbb API key (letters and numbers only).', 1); try { localStorage.setItem(IBK, k); } catch (e) {} $('ib-key').value = ''; ibUi(); msg('m-ib', 'Saved. Photos taken on this device now get a real link.'); };
 $('ib-off').onclick = () => { try { localStorage.removeItem(IBK); } catch (e) {} ibUi(); msg('m-ib', 'Key removed from this device.'); };
 function ibUi() { $('ib-state').textContent = ibKey() ? '✅ Key saved on this device' : 'No key yet (photos are stored inside the app)'; }
