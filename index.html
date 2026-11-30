@@ -109,6 +109,8 @@ details summary{cursor:pointer;padding:6px 0}
 <h2>Alert rules</h2>
 <div class="tools"><button class="b2" id="rbtn">📋 View / edit rules</button></div>
 <h2>Find &amp; replace</h2>
+<div class="tools"><button class="b2" id="frtog" aria-expanded="false">🔍 Show find &amp; replace</button></div>
+<div id="frbox" hidden>
 <label>Find</label><input id="fr-find" placeholder="e.g. 21C" autocomplete="off" autocapitalize="off">
 <label>Replace with</label><input id="fr-rep" placeholder="e.g. 21B" autocomplete="off" autocapitalize="off">
 <label>Search in</label>
@@ -118,6 +120,7 @@ details summary{cursor:pointer;padding:6px 0}
 <div class="tools" style="margin-top:14px"><button class="b2" id="fr-go">Find</button><button class="b2" id="fr-all" style="background:linear-gradient(135deg,var(--p),var(--p2));color:#fff">Replace all</button></div>
 <div class="msg" id="m-fr"></div>
 <div id="fr-list"></div>
+</div>
 <h2>Product list <small id="pcount"></small></h2>
 <div class="tools"><button class="b2" id="pdup">Remove duplicates</button></div>
 <input id="pq" placeholder="Search products…" style="height:42px;margin-bottom:8px">
@@ -596,6 +599,7 @@ function frRun(apply) {
   const dup = dedupeProducts(); stopEdit(); save(); plist(); dash(); frHits = []; $('fr-list').innerHTML = '';
   msg('m-fr', 'Replaced ' + changes.length + ' value(s) in ' + new Set(changes.map(h => h.p)).size + ' product(s).' + (dup ? ' ' + dup + ' duplicate(s) merged.' : ''));
 }
+$('frtog').onclick = () => { const open = $('frbox').hidden; $('frbox').hidden = !open; $('frtog').setAttribute('aria-expanded', open); $('frtog').textContent = open ? '🔍 Hide find & replace' : '🔍 Show find & replace'; if (open) $('fr-find').focus(); };
 $('fr-go').onclick = () => frRun(false);
 $('fr-all').onclick = () => frRun(true);
 
