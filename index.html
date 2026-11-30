@@ -85,7 +85,7 @@ details summary{cursor:pointer;padding:6px 0}
 <section id="dash" hidden>
 <h1>Live dashboard <small id="today"></small></h1>
 <div class="tools"><button class="b2" id="prev">👁 Preview email</button><button class="b2" onclick="print()">🖨️ Print</button><button class="b2" id="dedupe">Clean duplicates</button><button class="b2" id="ref">Refresh</button></div>
-<input id="q" placeholder="Search barcode, item, description, location…" style="height:42px;margin-bottom:12px">
+<div class="row" style="margin-bottom:12px"><input id="q" placeholder="Search barcode, item, description, location…" style="height:42px"><button class="b1" id="qcam" title="Scan barcode" style="height:42px">📷</button></div>
 <div class="msg" id="m-dash"></div>
 <div class="sc"><table><thead><tr><th style="width:50px"></th><th>Item</th><th style="width:112px;text-align:right">Expiry</th><th style="width:40px"></th></tr></thead><tbody id="tb"></tbody></table></div>
 </section>
@@ -753,6 +753,7 @@ async function scan(done) {
   } catch (x) { stopCam(); alert('Camera unavailable: ' + x.message); }
 }
 $('camx').onclick = stopCam;
+$('qcam').onclick = () => scan(v => { $('q').value = cb(v); dash(); });
 $('pcam').onclick = () => scan(v => { $('p-bar').value = cb(v); $('p-desc').focus(); });
 $('cam1').onclick = () => scan(v => { $('bc').value = v; $('dt').focus(); if ($('dt').showPicker) try { $('dt').showPicker(); } catch (x) {} });
 
