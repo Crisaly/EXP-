@@ -423,6 +423,13 @@ function frRegex() {
 }
 function frFields() { const v = $('fr-field').value; return v === 'all' ? ['loc', 'code', 'barcode', 'desc'] : [v]; }
 const FR_LABEL = {loc: 'Location', code: 'Item code', barcode: 'Barcode', desc: 'Description'};
+let frHits = [], frAll = false;
+function frRender() {
+  const n = frHits.length, shown = frAll ? n : Math.min(n, 10);
+  $('fr-list').innerHTML = frHits.slice(0, shown).map(h => '<div class="pr"><div class="pi"><b>' + esc(h.p.desc || h.p.code) + '</b><small>' + FR_LABEL[h.k] + ': ' + esc(h.old) + ' → ' + esc(h.nw) + '</small></div></div>').join('')
+    + (n > 10 ? '<div style="padding:14px 0"><small>' + (frAll ? 'Showing all ' + n : 'Showing 10 of ' + n) + '.</small> <button class="b2" id="fr-more">' + (frAll ? 'Show fewer' : 'Show all (' + n + ')') + '</button></div>' : '');
+}
+$('fr-list').onclick = e => { if (e.target.id === 'fr-more') { frAll = !frAll; frRender(); } };
 function frRun(apply) {
   const re = frRegex(); if (!re) return msg('m-fr', 'Type something to find.', 1);
   const rep = $('fr-rep').value, fields = frFields(), hits = [];
@@ -434,8 +441,7 @@ function frRun(apply) {
   hits.forEach(h => { if (h.k === 'barcode') h.nw = cb(h.nw); });
   const changes = hits.filter(h => h.nw !== h.old);
   if (!apply) {
-    $('fr-list').innerHTML = hits.slice(0, 10).map(h => '<div class="pr"><div class="pi"><b>' + esc(h.p.desc || h.p.code) + '</b><small>' + FR_LABEL[h.k] + ': ' + esc(h.old) + ' → ' + esc(h.nw) + '</small></div></div>').join('')
-      + (hits.length > 10 ? '<small>…and ' + (hits.length - 10) + ' more.</small>' : '');
+    frHits = hits; frAll = false; frRender();
     return msg('m-fr', hits.length ? 'Found ' + hits.length + ' match(es) in ' + new Set(hits.map(h => h.p)).size + ' product(s).' : 'No matches found.', !hits.length);
   }
   if (!changes.length) { $('fr-list').innerHTML = ''; return msg('m-fr', hits.length ? 'Nothing to change: replacement is identical.' : 'No matches found.', 1); }
@@ -443,7 +449,7 @@ function frRun(apply) {
   const codeMap = {};
   changes.forEach(h => { if (h.k === 'code') codeMap[h.old] = h.nw; h.p[h.k] = h.nw; });
   Object.keys(codeMap).forEach(o => S.log.forEach(r => { if (r.code === o) r.code = codeMap[o]; })); // keep log entries linked
-  const dup = dedupeProducts(); stopEdit(); save(); plist(); dash(); $('fr-list').innerHTML = '';
+  const dup = dedupeProducts(); stopEdit(); save(); plist(); dash(); frHits = []; $('fr-list').innerHTML = '';
   msg('m-fr', 'Replaced ' + changes.length + ' value(s) in ' + new Set(changes.map(h => h.p)).size + ' product(s).' + (dup ? ' ' + dup + ' duplicate(s) merged.' : ''));
 }
 $('fr-go').onclick = () => frRun(false);
