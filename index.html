@@ -24,6 +24,10 @@ h2{font-size:15px;font-weight:800;margin:26px 0 8px}
 label{display:block;font-size:11px;font-weight:800;color:var(--m);text-transform:uppercase;letter-spacing:.06em;margin:16px 0 7px}
 input:not([type=checkbox]),textarea{display:block;width:100%;min-width:0;height:54px;padding:0 16px;border:2px solid transparent;border-radius:16px;background:#f1f5f9;font-family:inherit;font-size:16px;color:var(--t);-webkit-appearance:none;appearance:none}
 textarea{height:80px;padding:10px 16px}
+select{display:block;width:100%;height:54px;padding:0 16px;border:2px solid transparent;border-radius:16px;background:#f1f5f9;font-family:inherit;font-size:16px;color:var(--t)}
+select:focus{outline:0;border-color:var(--p);background:#fff}
+.fr-chk{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-weight:600;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px;color:var(--t)}
+.fr-chk input{width:auto;height:auto;margin:0}
 input:focus,textarea:focus{outline:0;border-color:var(--p);background:#fff;box-shadow:0 0 0 4px #4f46e51f}
 input[type=date],input[type=time]{text-align:left}
 .row{display:flex;gap:8px}.row>*{min-width:0}.row input{flex:1}
@@ -98,6 +102,16 @@ details summary{cursor:pointer;padding:6px 0}
 <div class="tools"><label class="b2" style="margin:0;display:inline-flex;align-items:center;border-radius:12px;cursor:pointer">Import CSV<input type="file" id="pcsv" accept=".csv" hidden></label><button class="b2" id="pexp">Export CSV</button></div>
 <label style="display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-weight:600;cursor:pointer"><input type="checkbox" id="prep" style="width:auto;height:auto;margin:0">Replace all existing products</label>
 <small>CSV columns like your DATA sheet: Item Code, Barcode, Description, (blank), Image URL, Location.</small>
+<h2>Find &amp; replace</h2>
+<label>Find</label><input id="fr-find" placeholder="e.g. 21C" autocomplete="off" autocapitalize="off">
+<label>Replace with</label><input id="fr-rep" placeholder="e.g. 21B" autocomplete="off" autocapitalize="off">
+<label>Search in</label>
+<select id="fr-field"><option value="loc">Location</option><option value="code">Item code</option><option value="barcode">Barcode</option><option value="desc">Description</option><option value="all">All fields</option></select>
+<label class="fr-chk"><input type="checkbox" id="fr-case">Match case</label>
+<label class="fr-chk"><input type="checkbox" id="fr-whole">Match entire cell contents</label>
+<div class="tools" style="margin-top:14px"><button class="b2" id="fr-go">Find</button><button class="b2" id="fr-all" style="background:linear-gradient(135deg,var(--p),var(--p2));color:#fff">Replace all</button></div>
+<div class="msg" id="m-fr"></div>
+<div id="fr-list"></div>
 <h2>Product list <small id="pcount"></small></h2>
 <div class="tools"><button class="b2" id="pdup">Remove duplicates</button></div>
 <input id="pq" placeholder="Search products…" style="height:42px;margin-bottom:8px">
@@ -400,6 +414,40 @@ $('padd').onclick = () => {
 let editing = null;
 function stopEdit() { editing = null; $('padd').textContent = 'Save product'; $('pcancel').style.display = 'none'; ['code','bar','desc','loc','img'].forEach(k => $('p-' + k).value = ''); }
 $('pcancel').onclick = () => { stopEdit(); msg('m-db', 'Edit cancelled.'); };
+
+// ---- find & replace ----
+function frRegex() {
+  const f = $('fr-find').value; if (!f) return null;
+  const e = f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp($('fr-whole').checked ? '^\\s*' + e + '\\s*$' : e, $('fr-case').checked ? 'g' : 'gi');
+}
+function frFields() { const v = $('fr-field').value; return v === 'all' ? ['loc', 'code', 'barcode', 'desc'] : [v]; }
+const FR_LABEL = {loc: 'Location', code: 'Item code', barcode: 'Barcode', desc: 'Description'};
+function frRun(apply) {
+  const re = frRegex(); if (!re) return msg('m-fr', 'Type something to find.', 1);
+  const rep = $('fr-rep').value, fields = frFields(), hits = [];
+  S.products.forEach(p => fields.forEach(k => {
+    const v = p[k]; if (typeof v !== 'string' || !v) return;
+    re.lastIndex = 0; if (!re.test(v)) return;
+    re.lastIndex = 0; hits.push({p, k, old: v, nw: v.replace(re, () => rep)});
+  }));
+  hits.forEach(h => { if (h.k === 'barcode') h.nw = cb(h.nw); });
+  const changes = hits.filter(h => h.nw !== h.old);
+  if (!apply) {
+    $('fr-list').innerHTML = hits.slice(0, 10).map(h => '<div class="pr"><div class="pi"><b>' + esc(h.p.desc || h.p.code) + '</b><small>' + FR_LABEL[h.k] + ': ' + esc(h.old) + ' → ' + esc(h.nw) + '</small></div></div>').join('')
+      + (hits.length > 10 ? '<small>…and ' + (hits.length - 10) + ' more.</small>' : '');
+    return msg('m-fr', hits.length ? 'Found ' + hits.length + ' match(es) in ' + new Set(hits.map(h => h.p)).size + ' product(s).' : 'No matches found.', !hits.length);
+  }
+  if (!changes.length) { $('fr-list').innerHTML = ''; return msg('m-fr', hits.length ? 'Nothing to change: replacement is identical.' : 'No matches found.', 1); }
+  if (!confirm('Replace ' + changes.length + ' value(s) in ' + new Set(changes.map(h => h.p)).size + ' product(s)?\n"' + $('fr-find').value + '" → "' + rep + '"\n\nTip: Export CSV first as a backup.')) return;
+  const codeMap = {};
+  changes.forEach(h => { if (h.k === 'code') codeMap[h.old] = h.nw; h.p[h.k] = h.nw; });
+  Object.keys(codeMap).forEach(o => S.log.forEach(r => { if (r.code === o) r.code = codeMap[o]; })); // keep log entries linked
+  const dup = dedupeProducts(); stopEdit(); save(); plist(); dash(); $('fr-list').innerHTML = '';
+  msg('m-fr', 'Replaced ' + changes.length + ' value(s) in ' + new Set(changes.map(h => h.p)).size + ' product(s).' + (dup ? ' ' + dup + ' duplicate(s) merged.' : ''));
+}
+$('fr-go').onclick = () => frRun(false);
+$('fr-all').onclick = () => frRun(true);
 
 let showAll = false;
 function plist() {
