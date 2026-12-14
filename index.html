@@ -48,6 +48,12 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--m)}
 td img{width:42px;height:42px;object-fit:contain;border-radius:10px;background:#f8fafc}
 small{color:var(--m);font-size:12px}
 .pr{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eef2f7}
+#bc-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;margin-top:16px;padding:20px;box-sizing:border-box;background:#fff;border-radius:28px;box-shadow:0 12px 32px rgba(15,23,42,.10)}
+#bc-card[hidden],#log[hidden]+#bc-card,#bc-card [hidden]{display:none}
+#bc-img{width:100%;height:240px;object-fit:contain}
+#bc-ph{display:flex;align-items:center;justify-content:center;width:140px;height:140px;border-radius:24px;background:#f1f5f9;font-size:56px}
+#bc-name{font-size:17px;color:var(--t)}
+#bc-meta{color:var(--m)}
 .pr img,.ph{width:56px;height:56px;flex:none;border-radius:16px;object-fit:contain;background:#fff;border:1px solid #e2e8f0}
 .ph{display:flex;align-items:center;justify-content:center;font-size:22px;background:#f1f5f9}
 .pi{flex:1;min-width:0}.pi b{display:block;font-size:14px;line-height:1.25;margin-bottom:3px;word-break:break-word}
@@ -81,6 +87,8 @@ details summary{cursor:pointer;padding:6px 0}
 <button class="go" id="save">Save</button>
 <div class="msg" id="m-log"></div>
 </section>
+
+<div id="bc-card" hidden><img id="bc-img" alt=""><div id="bc-ph">📦</div><b id="bc-name"></b><small id="bc-meta"></small></div>
 
 <section id="dash" hidden>
 <h1>Live dashboard <small id="today"></small></h1>
@@ -125,7 +133,7 @@ details summary{cursor:pointer;padding:6px 0}
 </div>
 <h2>Product list <small id="pcount"></small></h2>
 <div class="tools"><button class="b2" id="pdup">Remove duplicates</button></div>
-<input id="pq" placeholder="Search products…" style="height:42px;margin-bottom:8px">
+<div class="row" style="margin-bottom:8px"><input id="pq" placeholder="Search products…" style="height:42px"><button class="b1" id="pqcam" title="Scan barcode" style="height:42px">📷</button></div>
 <select id="ploc" style="height:42px;margin-bottom:8px"><option value="">All locations</option></select>
 <div id="ptb"></div>
 </section>
@@ -162,7 +170,7 @@ details summary{cursor:pointer;padding:6px 0}
 <div class="tools" style="margin-top:8px"><button class="b2" id="sy-gen">Generate key</button><button class="b2" id="sy-save">Connect</button><button class="b2" id="sy-link">Copy setup link</button><button class="b2" id="sy-off">Disconnect</button></div>
 <div class="msg" id="m-sy"></div>
 </details>
-<small>App version 16 (search + show all + keyboard)</small>
+<small>App version 18 (product image on Quick add)</small>
 <h2>Backup</h2>
 <div class="tools"><button class="b2" id="bk">Download backup</button><label class="b2" style="margin:0;display:inline-flex;align-items:center;border-radius:12px;cursor:pointer">Restore backup<input type="file" id="rs" accept=".json" hidden></label></div>
 <div class="msg" id="m-bk"></div>
@@ -349,9 +357,20 @@ function setKb(on) {
 $('kb').onclick = () => setKb(!kbOn);
 let armed = null, bt;
 function goDate() { $('dt').focus(); if ($('dt').showPicker) try { $('dt').showPicker(); } catch (x) {} }
+function bcCard(p) {
+  $('bc-card').hidden = !p;
+  if (!p) return $('bc-img').removeAttribute('src');
+  const i = $('bc-img'), ph = $('bc-ph');
+  i.hidden = !p.img; ph.hidden = !!p.img;
+  i.onerror = () => { i.hidden = true; ph.hidden = false; };
+  if (p.img) i.src = p.img; else i.removeAttribute('src');
+  $('bc-name').textContent = p.desc || p.code;
+  $('bc-meta').textContent = 'Code ' + p.code + (p.loc ? ' · Loc ' + p.loc : '');
+}
 $('bc').oninput = () => {
   const v = $('bc').value.trim(); clearTimeout(bt);
   const p = v ? find(v) : null;
+  bcCard(p);
   $('bc-info').textContent = p ? '✓ ' + (p.desc || p.code) : (v.length > 6 ? 'No product with this barcode' : '');
   $('bc-info').style.color = p ? '#047857' : '#b91c1c';
   if (p && armed !== v) bt = setTimeout(() => { armed = v; goDate(); }, 250);
@@ -375,7 +394,7 @@ $('save').onclick = () => {
   }
   S.log.push({id: uid(), code: p.code, date: d}); sortLog(); save();
   msg('m-log', 'Saved: ' + p.code + ' – ' + (p.desc || '') + ' (' + fmt(d) + ')' + (n === lim ? ' ⚠️ Expiring Soon' : ''));
-  $('bc').value = ''; $('dt').value = ''; armed = null; $('bc-info').textContent = ''; focusBc();
+  $('bc').value = ''; $('dt').value = ''; armed = null; $('bc-info').textContent = ''; bcCard(null); focusBc();
 };
 
 // ---- dashboard ----
@@ -754,8 +773,9 @@ async function scan(done) {
 }
 $('camx').onclick = stopCam;
 $('qcam').onclick = () => scan(v => { $('q').value = cb(v); dash(); });
+$('pqcam').onclick = () => scan(v => { $('pq').value = cb(v); $('ploc').value = ''; showAll = false; plist(); });
 $('pcam').onclick = () => scan(v => { $('p-bar').value = cb(v); $('p-desc').focus(); });
-$('cam1').onclick = () => scan(v => { $('bc').value = v; $('dt').focus(); if ($('dt').showPicker) try { $('dt').showPicker(); } catch (x) {} });
+$('cam1').onclick = () => scan(v => { $('bc').value = v; armed = v.trim(); $('bc').oninput(); $('dt').focus(); if ($('dt').showPicker) try { $('dt').showPicker(); } catch (x) {} });
 
 $('logo').src = document.querySelector('link[rel=icon]').href;
 setInterval(sync, 20000);
