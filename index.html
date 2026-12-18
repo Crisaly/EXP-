@@ -48,6 +48,9 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--m)}
 td img{width:42px;height:42px;object-fit:contain;border-radius:10px;background:#f8fafc}
 small{color:var(--m);font-size:12px}
 .pr{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eef2f7}
+.xw{position:relative;flex:1;min-width:0;display:block}.xw>input{width:100%;box-sizing:border-box;padding-right:40px}
+.xb{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;border-radius:50%;background:#cbd5e1;color:#fff;font:700 14px/26px system-ui;padding:0;cursor:pointer;display:none;text-align:center}
+.xw.has .xb{display:block}
 #bc-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;margin-top:16px;padding:20px;box-sizing:border-box;background:#fff;border-radius:28px;box-shadow:0 12px 32px rgba(15,23,42,.10)}
 #bc-card[hidden],#log[hidden]+#bc-card,#bc-card [hidden]{display:none}
 #bc-img{width:100%;height:240px;object-fit:contain}
@@ -170,7 +173,7 @@ details summary{cursor:pointer;padding:6px 0}
 <div class="tools" style="margin-top:8px"><button class="b2" id="sy-gen">Generate key</button><button class="b2" id="sy-save">Connect</button><button class="b2" id="sy-link">Copy setup link</button><button class="b2" id="sy-off">Disconnect</button></div>
 <div class="msg" id="m-sy"></div>
 </details>
-<small>App version 18 (product image on Quick add)</small>
+<small>App version 19 (clear X on text boxes)</small>
 <h2>Backup</h2>
 <div class="tools"><button class="b2" id="bk">Download backup</button><label class="b2" style="margin:0;display:inline-flex;align-items:center;border-radius:12px;cursor:pointer">Restore backup<input type="file" id="rs" accept=".json" hidden></label></div>
 <div class="msg" id="m-bk"></div>
@@ -782,5 +785,25 @@ setInterval(sync, 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 sync();
 focusBc();
+
+// ---- clear (X) button on every text box ----
+(function(){
+  const skip=/^(file|checkbox|radio|date|time|password|hidden|button|number)$/;
+  function wrap(i){
+    if(i.dataset.x||skip.test(i.type)||i.hidden) return; i.dataset.x=1;
+    const w=document.createElement('span'),b=document.createElement('button');
+    w.className='xw';b.type='button';b.className='xb';b.textContent='×';b.setAttribute('aria-label','Clear');
+    i.parentNode.insertBefore(w,i);w.appendChild(i);w.appendChild(b);
+    const upd=()=>w.classList.toggle('has',!!i.value);
+    i.addEventListener('input',upd);
+    b.onmousedown=e=>e.preventDefault();
+    b.onclick=()=>{i.value='';upd();i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));i.focus();};
+    upd();
+    const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+    setInterval(upd,500);
+  }
+  const run=()=>document.querySelectorAll('input').forEach(wrap);
+  run();new MutationObserver(run).observe(document.body,{childList:true,subtree:true});
+})();
 </script>
 </body></html>
